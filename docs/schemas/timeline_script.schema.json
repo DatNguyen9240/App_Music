@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "timeline_script.schema.json",
+  "title": "AI Director Timeline Script",
+  "type": "object",
+  "required": ["meta", "global_style", "audio_timeline", "sections", "export_config"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["project_id", "title", "duration_sec", "bpm", "language"],
+      "properties": {
+        "project_id": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "duration_sec": { "type": "number", "minimum": 0 },
+        "bpm": { "type": "number", "minimum": 40, "maximum": 240 },
+        "language": { "type": "string", "default": "vi" },
+        "is_duet": { "type": "boolean", "default": false },
+        "is_bilingual": { "type": "boolean", "default": false },
+        "auto_hook": {
+          "type": "object",
+          "properties": {
+            "start": { "type": "number" },
+            "end": { "type": "number" },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    },
+    "global_style": {
+      "type": "object",
+      "required": ["style_pack_id", "background", "post_processing", "vietnamese_metrics"],
+      "properties": {
+        "style_pack_id": { "type": "string" },
+        "background": {
+          "type": "object",
+          "required": ["module_id", "params"],
+          "properties": {
+            "module_id": { "enum": ["fluid_mesh_gradient", "particle_system", "ai_depth_mask"] },
+            "params": { "type": "object" }
+          }
+        },
+        "post_processing": {
+          "type": "object",
+          "required": ["motion_blur", "film_grain", "halation", "chromatic_aberration"],
+          "properties": {
+            "motion_blur": { "type": "number", "minimum": 0, "maximum": 1 },
+            "film_grain": { "type": "number", "minimum": 0, "maximum": 1 },
+            "halation": { "type": "number", "minimum": 0, "maximum": 1 },
+            "chromatic_aberration": { "type": "number", "minimum": 0, "maximum": 1 },
+            "vhs_glitch": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "vietnamese_metrics": {
+          "type": "object",
+          "properties": {
+            "mask_padding_top_ratio": { "type": "number", "default": 0.25 },
+            "mask_padding_bottom_ratio": { "type": "number", "default": 0.2 }
+          }
+        }
+      }
+    },
+    "audio_timeline": {
+      "type": "object",
+      "required": ["beat_markers"],
+      "properties": {
+        "beat_markers": {
+          "type": "array",
+          "items": { "type": "number" }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "start", "end", "mood", "easing", "layout_module", "audio_bindings", "lines"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "enum": ["Intro", "Verse", "Chorus", "Drop", "Bridge", "Outro"] },
+          "start": { "type": "number" },
+          "end": { "type": "number" },
+          "mood": { "type": "string" },
+          "intensity": { "type": "number", "minimum": 0.1, "maximum": 1.0 },
+          "easing": { "enum": ["Expo.out", "Back.out", "Cubic.inOut", "Sine.out", "Spring.bpm"] },
+          "layout_module": {
+            "enum": ["center_hero", "apple_music_scroll", "duet_left_right", "adlib_ghost", "bilingual_3tier", "camera_3d_fly"]
+          },
+          "audio_bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["module_id", "strength"],
+              "properties": {
+                "module_id": { "enum": ["bass_to_shake", "vocal_to_glow", "vocal_to_variable_font"] },
+                "strength": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "start", "end", "text", "words"],
+              "properties": {
+                "id": { "type": "string" },
+                "start": { "type": "number" },
+                "end": { "type": "number" },
+                "text": { "type": "string" },
+                "phonetic_top": { "type": "string" },
+                "translation_bottom": { "type": "string" },
+                "speaker": { "type": "string", "default": "A" },
+                "is_adlib": { "type": "boolean", "default": false },
+                "gap_after_sec": { "type": "number" },
+                "words": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "text", "start", "end", "emphasis", "motion_module"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "text": { "type": "string" },
+                      "start": { "type": "number" },
+                      "end": { "type": "number" },
+                      "anticipation_ms": { "type": "integer", "minimum": 50, "maximum": 100, "default": 70 },
+                      "rms_energy": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "pitch_hz": { "type": "number", "minimum": 0 },
+                      "emphasis": { "type": "integer", "enum": [1, 2, 3] },
+                      "use_secondary_font": { "type": "boolean", "default": false },
+                      "motion_module": { "enum": ["pop_punch", "fade_drift", "karaoke_fill", "word_painting"] },
+                      "word_painting_preset": {
+                        "enum": ["none", "gravity_fall", "float_drift", "shatter_dust", "freeze_frost"],
+                        "default": "none"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "export_config": {
+      "type": "object",
+      "required": ["aspect_ratios", "fps", "seamless_loop"],
+      "properties": {
+        "aspect_ratios": {
+          "type": "array",
+          "items": { "enum": ["9:16", "16:9", "1:1"] },
+          "default": ["9:16"]
+        },
+        "fps": { "type": "integer", "enum": [30, 60], "default": 60 },
+        "resolution": { "enum": ["1080p", "4K"], "default": "1080p" },
+        "safe_zone_margin_pct": {
+          "type": "object",
+          "properties": {
+            "top": { "type": "number", "default": 12 },
+            "bottom": { "type": "number", "default": 20 },
+            "left": { "type": "number", "default": 8 },
+            "right": { "type": "number", "default": 15 }
+          }
+        },
+        "seamless_loop": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

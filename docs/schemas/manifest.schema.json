@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "title": "Plugin Registries Manifest",
+  "type": "object",
+  "required": ["version", "registries", "style_packs"],
+  "properties": {
+    "version": { "type": "string" },
+    "style_packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "primary_font", "secondary_font", "default_bg", "palette"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "primary_font": { "type": "string" },
+          "secondary_font": { "type": "string" },
+          "default_bg": { "type": "string" },
+          "palette": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+            "minItems": 3,
+            "maxItems": 5
+          }
+        }
+      }
+    },
+    "registries": {
+      "type": "object",
+      "required": ["text_motion", "layout_camera", "background_postfx", "audio_binding"],
+      "properties": {
+        "text_motion": { "$ref": "#/$defs/moduleList" },
+        "layout_camera": { "$ref": "#/$defs/moduleList" },
+        "background_postfx": { "$ref": "#/$defs/moduleList" },
+        "audio_binding": { "$ref": "#/$defs/moduleList" }
+      }
+    }
+  },
+  "$defs": {
+    "moduleList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "best_for", "params_schema"],
+        "properties": {
+          "id": { "type": "string" },
+          "category": { "type": "string" },
+          "best_for": { "type": "array", "items": { "type": "string" } },
+          "params_schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["type", "default"],
+              "properties": {
+                "type": { "enum": ["number", "string", "boolean", "enum"] },
+                "default": {},
+                "min": { "type": "number" },
+                "max": { "type": "number" },
+                "options": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

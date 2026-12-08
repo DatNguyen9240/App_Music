@@ -1,0 +1,158 @@
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app.config import settings
+from app.schemas.timeline_script import TimelineScript
+
+
+def render_clip(
+    project_id: str,
+    start_sec: float,
+    duration_sec: float,
+    output_name: str,
+    fps: int = 60,
+    bg_image: str | None = None,
+) -> Path:
+    proj_dir = settings.projects_dir / project_id
+    script = TimelineScript.model_validate_json((proj_dir / "timeline_script.json").read_text(encoding="utf-8"))
+    bpm = script.meta.bpm or 140.0
+
+    out_path = proj_dir / output_name
+    ass_rel = f"projects/{project_id}/output.ass"
+    fonts_rel = "frontend/public/fonts"
+    audio_path = proj_dir / "input.m4a"
+    ffmpeg_exe = shutil.which("ffmpeg") or "ffmpeg"
+
+    if bg_image:
+        # Beat-synced subtle zoom + vignette over custom 9:16 background image
+        beat_hz = bpm / 60.0
+        vf_parts = [
+            "scale=1080:1920:force_original_aspect_ratio=increase",
+            "crop=1080:1920",
+            f"zoompan=z='1.02+0.025*pow(1-mod(time*{beat_hz:.4f},1),3)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps={fps}",
+            "vignette=PI/5",
+        ]
+        if start_sec > 0:
+            vf_parts.append(f"setpts=PTS+{start_sec}/TB")
+        vf_parts.append(f"ass={ass_rel}:fontsdir={fonts_rel}")
+        if start_sec > 0:
+            vf_parts.append("setpts=PTS-STARTPTS")
+        vf_str = ",".join(vf_parts)
+
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-loop", "1",
+            "-r", str(fps),
+            "-t", str(duration_sec),
+            "-i", bg_image,
+            "-ss", str(start_sec),
+            "-i", str(audio_path),
+            "-t", str(duration_sec),
+            "-vf", vf_str,
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac",
+            "-b:a", "192k",
+            "-shortest",
+            str(out_path),
+        ]
+        log_path = proj_dir / f"{output_name}.ffmpeg.log"
+        with log_path.open("w", encoding="utf-8") as log_f:
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=log_f)
+        if res.returncode != 0:
+            raise RuntimeError(f"FFmpeg failed ({res.returncode}): {log_path.read_text(encoding='utf-8')[-800:]}")
+        return out_path
+
+    # Render fluid gradient at 270x480 and upscale cleanly to 1080x1920 in FFmpeg
+    w, h = 270, 480
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xx /= w
+    yy /= h
+
+    vf_parts = ["scale=1080:1920:flags=bicubic"]
+    if start_sec > 0:
+        vf_parts.append(f"setpts=PTS+{start_sec}/TB")
+    vf_parts.append(f"ass={ass_rel}:fontsdir={fonts_rel}")
+    if start_sec > 0:
+        vf_parts.append("setpts=PTS-STARTPTS")
+    vf_str = ",".join(vf_parts)
+
+    cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "rawvideo",
+        "-vcodec", "rawvideo",
+        "-s", f"{w}x{h}",
+        "-pix_fmt", "rgb24",
+        "-r", str(fps),
+        "-i", "-",
+        "-ss", str(start_sec),
+        "-i", str(audio_path),
+        "-t", str(duration_sec),
+        "-vf", vf_str,
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-shortest",
+        str(out_path),
+    ]
+
+    log_path = proj_dir / f"{output_name}.ffmpeg.log"
+    with log_path.open("w", encoding="utf-8") as log_f:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log_f)
+        assert proc.stdin is not None
+
+        total_frames = int(duration_sec * fps)
+        base_rgb = np.array([11.0, 13.0, 23.0], dtype=np.float32)
+        pink_rgb = np.array([255.0, 42.0, 133.0], dtype=np.float32)
+        cyan_rgb = np.array([0.0, 240.0, 255.0], dtype=np.float32)
+
+        for f in range(total_frames):
+            t = start_sec + f / fps
+            beat_phase = (t * (bpm / 60.0)) % 1.0
+            beat_pulse = (1.0 - beat_phase) ** 3
+
+            # Swirling orb centers + subtle zoom pulse on beat
+            zoom = 1.0 - 0.15 * beat_pulse
+            cx1 = 0.5 + 0.30 * np.cos(t * 0.9)
+            cy1 = 0.38 + 0.22 * np.sin(t * 1.1)
+            d1 = ((xx - cx1) ** 2 + ((yy - cy1) * 1.4) ** 2) * zoom
+            orb1 = np.exp(-d1 * 5.2) * (0.48 + 0.35 * beat_pulse)
+
+            cx2 = 0.5 - 0.30 * np.sin(t * 0.8)
+            cy2 = 0.64 + 0.20 * np.cos(t * 1.0)
+            d2 = ((xx - cx2) ** 2 + ((yy - cy2) * 1.4) ** 2) * zoom
+            orb2 = np.exp(-d2 * 5.8) * (0.42 + 0.30 * beat_pulse)
+
+            frame = (
+                base_rgb[None, None, :]
+                + orb1[:, :, None] * pink_rgb[None, None, :]
+                + orb2[:, :, None] * cyan_rgb[None, None, :]
+            )
+            frame_u8 = np.clip(frame, 0, 255).astype(np.uint8)
+            proc.stdin.write(frame_u8.tobytes())
+
+        proc.stdin.close()
+        ret = proc.wait()
+    if ret != 0:
+        raise RuntimeError(f"FFmpeg failed ({ret}): {log_path.read_text(encoding='utf-8')[-800:]}")
+    return out_path
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", default="supercar_mtp")
+    parser.add_argument("--start", type=float, default=124.0)
+    parser.add_argument("--duration", type=float, default=20.0)
+    parser.add_argument("--output", default="output_hook_60fps.mp4")
+    parser.add_argument("--bg", default=None)
+    args = parser.parse_args()
+    out = render_clip(args.project, args.start, args.duration, args.output, bg_image=args.bg)
+    print(f"Rendered kinetic clip: {out}")

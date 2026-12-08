@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# Heavy Media & Render Outputs (keep local, do not push to Git)
+projects/**/*.mp4
+projects/**/*.m4a
+projects/**/*.wav
+projects/**/*.mp3
+projects/**/*.jpg
+projects/**/*.png
+projects/**/*.log
+projects/**/*.ass
+projects/**/analysis.json
+projects/**/timeline_script.json
+projects/**/official_*.srt
+
+# Environment / OS
+.env
+.DS_Store
+Thumbs.db

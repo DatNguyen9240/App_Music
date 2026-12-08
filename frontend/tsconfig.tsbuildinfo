@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/timelineeditor.tsx","./src/components/viewportcanvas.tsx","./src/engine/enginecore.ts","./src/engine/mathrules.ts","./src/engine/safezonemanager.ts","./src/engine/textmeasurer.ts","./src/store/usestudiostore.ts","./src/types/timeline.ts"],"version":"5.9.3"}

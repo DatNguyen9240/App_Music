@@ -1,0 +1,184 @@
+{
+  "version": "1.0.0",
+  "style_packs": [
+    {
+      "id": "neon_kinetic_rap",
+      "name": "Neon Kinetic (Rap / EDM / Pop)",
+      "primary_font": "Space Grotesk",
+      "secondary_font": "Playfair Display",
+      "default_bg": "fluid_mesh_gradient",
+      "palette": ["#0B0D17", "#FF2A85", "#00F0FF", "#FFFFFF"]
+    },
+    {
+      "id": "velvet_ballad",
+      "name": "Velvet Ballad (Acoustic / Lo-fi)",
+      "primary_font": "Be Vietnam Pro",
+      "secondary_font": "Cormorant Garamond",
+      "default_bg": "fluid_mesh_gradient",
+      "palette": ["#14110F", "#E6CCB2", "#DDB892", "#FAF3EB"]
+    },
+    {
+      "id": "editorial_monochrome",
+      "name": "Editorial Monochrome (Indie / R&B)",
+      "primary_font": "Inter",
+      "secondary_font": "Instrument Serif",
+      "default_bg": "particle_system",
+      "palette": ["#0A0A0A", "#F5F5F5", "#A3A3A3", "#E11D48"]
+    }
+  ],
+  "registries": {
+    "text_motion": [
+      {
+        "id": "pop_punch",
+        "category": "text_motion",
+        "best_for": ["rap", "edm", "fast_tempo", "high_emphasis"],
+        "params_schema": {
+          "scale_overshoot": { "type": "number", "default": 1.25, "min": 1.05, "max": 1.6 },
+          "snap_duration_ms": { "type": "number", "default": 50, "min": 30, "max": 150 }
+        }
+      },
+      {
+        "id": "fade_drift",
+        "category": "text_motion",
+        "best_for": ["ballad", "acoustic", "intro", "outro"],
+        "params_schema": {
+          "drift_y_px": { "type": "number", "default": 18, "min": 0, "max": 60 },
+          "fade_in_ms": { "type": "number", "default": 280, "min": 100, "max": 600 }
+        }
+      },
+      {
+        "id": "karaoke_fill",
+        "category": "text_motion",
+        "best_for": ["pop", "chorus", "sing_along"],
+        "params_schema": {
+          "active_color": { "type": "string", "default": "#FFFFFF" },
+          "inactive_color": { "type": "string", "default": "#6B7280" }
+        }
+      },
+      {
+        "id": "word_painting",
+        "category": "text_motion",
+        "best_for": ["key_metaphor", "emphasis_3"],
+        "params_schema": {
+          "preset": {
+            "type": "enum",
+            "default": "none",
+            "options": ["none", "gravity_fall", "float_drift", "shatter_dust", "freeze_frost"]
+          },
+          "intensity": { "type": "number", "default": 0.8, "min": 0.2, "max": 1.0 }
+        }
+      }
+    ],
+    "layout_camera": [
+      {
+        "id": "center_hero",
+        "category": "layout_camera",
+        "best_for": ["drop", "emphasis_3", "hook"],
+        "params_schema": {
+          "max_words_per_frame": { "type": "number", "default": 2, "min": 1, "max": 4 }
+        }
+      },
+      {
+        "id": "apple_music_scroll",
+        "category": "layout_camera",
+        "best_for": ["verse", "chorus", "ballad", "pop"],
+        "params_schema": {
+          "active_scale": { "type": "number", "default": 1.05, "min": 1.0, "max": 1.15 },
+          "inactive_opacity": { "type": "number", "default": 0.4, "min": 0.15, "max": 0.7 },
+          "inactive_blur_px": { "type": "number", "default": 2.5, "min": 0, "max": 8 }
+        }
+      },
+      {
+        "id": "duet_left_right",
+        "category": "layout_camera",
+        "best_for": ["duet"],
+        "params_schema": {
+          "speaker_a_color": { "type": "string", "default": "#00F0FF" },
+          "speaker_b_color": { "type": "string", "default": "#FF2A85" }
+        }
+      },
+      {
+        "id": "adlib_ghost",
+        "category": "layout_camera",
+        "best_for": ["adlib", "backing_vocal"],
+        "params_schema": {
+          "offset_x_pct": { "type": "number", "default": 14, "min": -30, "max": 30 },
+          "echo_fade_ms": { "type": "number", "default": 600, "min": 200, "max": 1500 }
+        }
+      },
+      {
+        "id": "bilingual_3tier",
+        "category": "layout_camera",
+        "best_for": ["foreign_song", "translation"],
+        "params_schema": {
+          "phonetic_scale": { "type": "number", "default": 0.55, "min": 0.4, "max": 0.8 },
+          "translation_scale": { "type": "number", "default": 0.65, "min": 0.4, "max": 0.85 }
+        }
+      },
+      {
+        "id": "camera_3d_fly",
+        "category": "layout_camera",
+        "best_for": ["chorus", "drop", "edm"],
+        "params_schema": {
+          "zoom_pulse": { "type": "number", "default": 0.06, "min": 0.0, "max": 0.2 },
+          "tilt_deg": { "type": "number", "default": 4.0, "min": 0, "max": 15 }
+        }
+      }
+    ],
+    "background_postfx": [
+      {
+        "id": "fluid_mesh_gradient",
+        "category": "background_postfx",
+        "best_for": ["all", "ballad", "pop", "rnb"],
+        "params_schema": {
+          "swirl_speed_bpm_mult": { "type": "number", "default": 1.0, "min": 0.2, "max": 3.0 },
+          "noise_scale": { "type": "number", "default": 1.8, "min": 0.5, "max": 4.0 }
+        }
+      },
+      {
+        "id": "particle_system",
+        "category": "background_postfx",
+        "best_for": ["drop", "chorus", "edm", "emotional"],
+        "params_schema": {
+          "mode": { "type": "enum", "default": "dust", "options": ["dust", "rain", "sparks"] },
+          "density": { "type": "number", "default": 120, "min": 20, "max": 500 }
+        }
+      },
+      {
+        "id": "ai_depth_mask",
+        "category": "background_postfx",
+        "best_for": ["music_video_footage", "portrait"],
+        "params_schema": {
+          "feather_px": { "type": "number", "default": 4, "min": 0, "max": 20 }
+        }
+      }
+    ],
+    "audio_binding": [
+      {
+        "id": "bass_to_shake",
+        "category": "audio_binding",
+        "best_for": ["chorus", "drop", "rap", "edm"],
+        "params_schema": {
+          "max_offset_px": { "type": "number", "default": 12, "min": 0, "max": 35 }
+        }
+      },
+      {
+        "id": "vocal_to_glow",
+        "category": "audio_binding",
+        "best_for": ["chorus", "ballad", "climax"],
+        "params_schema": {
+          "max_blur_px": { "type": "number", "default": 24, "min": 4, "max": 64 }
+        }
+      },
+      {
+        "id": "vocal_to_variable_font",
+        "category": "audio_binding",
+        "best_for": ["all", "expressive_vocal"],
+        "params_schema": {
+          "min_wght": { "type": "number", "default": 400, "min": 100, "max": 700 },
+          "max_wght": { "type": "number", "default": 900, "min": 500, "max": 900 }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+# VAI TRÒ & MỤC TIÊU
+Bạn là một Kiến trúc sư Phần mềm (Software Architect) và Chuyên gia Đồ họa Chuyển động (Motion Graphics Engineer). Hãy thiết kế và xây dựng một ứng dụng **AI Kinetic Typography & Artistic Lyric Video Studio** — công cụ tự động phân tích bài nhạc và đạo diễn video chạy chữ nghệ thuật đạt chất lượng như dựng bằng After Effects.
+
+---
+
+# 1. KIẾN TRÚC TỔNG THỂ (MODULAR + AI DIRECTOR)
+Hệ thống phải tách biệt hoàn toàn 3 lớp:
+1. **Audio & Semantic Analyzer (Phân tích):** Nhận file nhạc (.mp3/.wav) và lời bài hát -> xuất ra dữ liệu cấu trúc âm thanh + mốc thời gian từng từ.
+2. **AI Director Engine (Đạo diễn):** Đọc dữ liệu phân tích + danh sách Module có sẵn (Manifest) -> xuất ra một file kịch bản `timeline_script.json` tuân thủ luật khóa phong cách.
+3. **Render & Interactive Engine (Hiển thị & Xuất file):** Đọc `timeline_script.json` để render realtime mượt mà (60fps) trên giao diện và xuất ra video MP4 (hoặc file phụ đề nâng cao `.ass`).
+
+---
+
+# 2. MODULE PHÂN TÍCH NHẠC & LỜI (MUSIC INTELLIGENCE)
+Xây dựng pipeline xử lý đầu vào gồm các bước:
+* **Tách nhạc cụ (Stem Separation):** Dùng Demucs tách file nhạc thành 4 track độc lập: `Vocal`, `Drums`, `Bass`, `Melody`.
+* **Đồng bộ từng từ (Word-level Timestamp):** Dùng WhisperX tạo mốc `[start, end]` chính xác đến từng mili-giây cho mỗi từ.
+* **Phân tích âm thanh (Audio Features):** Dùng Librosa/Essentia trích xuất:
+  * `BPM` và danh sách `beat_markers` (vạch nhịp trống).
+  * Cấu trúc bài hát: `Intro`, `Verse`, `Chorus`, `Drop`, `Outro`.
+  * Cường độ âm lượng (`RMS Energy`) và cao độ (`Pitch`) trên track `Vocal` tại từng từ.
+  * Tách giọng bè / câu đệm (`Ad-libs`) và phân vai song ca (`Speaker Diarization` bằng pyannote.audio nếu có từ 2 ca sĩ trở lên).
+* **Phân tích ngữ nghĩa (LLM Sentiment):** Gắn nhãn cảm xúc từng đoạn, chấm điểm mức độ nhấn mạnh từng từ (`emphasis: 1 | 2 | 3`), ngắt dòng theo cụm nghĩa (Semantic Line-breaking) và gợi ý đoạn điệp khúc hay nhất 15–30s (`Auto-Hook`).
+
+---
+
+# 3. KHO MODULE ĐỘC LẬP (PLUGIN REGISTRIES)
+Không để AI tự viết code hiệu ứng. Đóng gói sẵn 4 kho module chuẩn hóa kèm file `manifest.json` mô tả `id`, `best_for`, và `params` hợp lệ:
+
+1. **Text Motion Registry:**
+   * `pop_punch` (xuất hiện tức thì, lực mạnh cho Rap/từ nhanh).
+   * `fade_drift` (trượt êm, mờ dần cho Ballad).
+   * `karaoke_fill` (chạy dải màu ngang chữ theo tỷ lệ `(currentTime - start) / (end - start)`).
+   * `word_painting` (từ điển hiệu ứng theo nghĩa: "rơi/chìm" -> rơi theo trọng lực; "bay/trôi" -> lơ lửng; "vỡ/tan" -> vỡ mảnh/hạt bụi; "đóng băng" -> chậm lại + phủ sương).
+2. **Layout & Camera Registry:**
+   * `center_hero` (từ khóa đắt giá đứng riêng giữa màn hình).
+   * `apple_music_scroll` (dòng đang hát scale 1.05 sáng 100%, dòng khác blur + opacity 0.4).
+   * `duet_left_right` (song ca chia 2 bên trái/phải với 2 tông màu khác nhau, hát chung gộp giữa).
+   * `adlib_ghost` (layer phụ in nghiêng, lệch mép, hiệu ứng bóng mờ echo tan dần).
+   * `bilingual_3tier` (3 tầng cho nhạc ngoại: Chữ gốc chạy chính -> Phiên âm Pinyin/Romaji phía trên -> Dịch tiếng Việt phía dưới).
+   * `camera_3d_fly` (lia camera, zoom nhẹ theo nhịp trong không gian 3D).
+3. **Background & Post-Processing Registry (WebGL / Shaders):**
+   * `fluid_mesh_gradient` (nền chất lỏng rút màu từ ảnh bìa album, xoáy theo BPM).
+   * `particle_system` (hạt bụi sáng/mưa/tia lửa phản ứng theo beat).
+   * `ai_depth_mask` (dùng MediaPipe/SAM 2 tách chủ thể để chữ chạy luồn ra sau lưng nhân vật).
+   * Lớp hậu kỳ bắt buộc: `motion_blur` (nhòe theo hướng bay), `film_grain` (nhiễu hạt phim), `halation` (quầng sáng viền chữ), `chromatic_aberration` / `vhs_glitch`.
+4. **Audio Binding Registry:**
+   * `bass_to_shake` (rung màn hình theo nhịp Bass/Drums).
+   * `vocal_to_glow` (độ phát sáng tỷ lệ thuận với âm lượng giọng hát).
+   * `vocal_to_variable_font` (nối biên độ giọng hát trực tiếp vào trục `wght`, `wdth`, `slnt` của Variable Fonts).
+
+---
+
+# 4. LOGIC NHẤN NHÁ, TỐC ĐỘ & ĐƯỜNG CONG GIA TỐC
+Engine bắt buộc áp dụng các quy tắc toán học sau khi render chữ:
+* **Đón đầu nhịp (Anticipation):** Bắt đầu chuyển động sớm hơn `50ms – 100ms` so với mốc `start` thực tế.
+* **Tốc độ theo độ dài từ (`duration = end - start`):**
+  * `< 0.2s` (hát nhanh/Rap): Dùng hiệu ứng cắt/nảy cực nhanh (`0.05s`), tắt hiệu ứng mờ.
+  * `> 0.8s` (ngân dài): Giữ chữ sống động bằng cách tăng dần `letter-spacing`, phóng to chậm (`scale 1.0 -> 1.12`) hoặc rung nhẹ theo vibrato.
+* **Khoảng thở (Gap Detection):** Khoảng trống giữa 2 câu `> 1.5s` tự động kích hoạt hiệu ứng tan biến chậm (`slow_blur_out`).
+* **Đường cong gia tốc (Easing):** Cấm dùng `linear`.
+  * Rap / EDM / Drop: `Expo.out` hoặc `Back.out`.
+  * Ballad / Acoustic: `Cubic.inOut` hoặc `Sine.out`.
+  * Pop: `Spring Physics` có độ cứng đồng bộ theo BPM.
+
+---
+
+# 5. LUẬT KHÓA PHONG CÁCH CHO AI DIRECTOR (CHỐNG RỐI MẮT)
+Khi AI sinh file `timeline_script.json`, bắt buộc tuân thủ:
+* **Cấp Global (Cả bài):** Chỉ chọn duy nhất **1** Style Pack (1 nền chủ đạo + 1 cặp Font chính/phụ tương phản).
+* **Cấp Section (Từng đoạn):** Chỉ thay đổi cường độ (ví dụ vào Chorus/Drop mới bật `bass_to_shake` hoặc tăng tốc độ hạt).
+* **Cấp Word (Từng từ):** Chỉ kích hoạt hiệu ứng đặc biệt (`emphasis: 3`, `word_painting`, đổi font phụ) cho tối đa **10–15%** số từ khóa đắt giá nhất bài.
+
+---
+
+# 6. TỐI ƯU TIẾNG VIỆT, CHỈNH TAY NHANH & XUẤT ĐA NỀN TẢNG
+* **Chống cắt dấu tiếng Việt:** Tự động cộng thêm `padding` trên/dưới vào `bounding box` khi dùng hiệu ứng Reveal Mask để không xén mất dấu kép (ắ, ệ, ộ, ự...).
+* **Safe Zone & Auto-Reframe:** Tự động khóa chữ nằm trong vùng an toàn (tránh bị nút UI TikTok/Reels che mất). Hỗ trợ tự tính lại tọa độ để xuất đồng thời 3 tỷ lệ: `9:16`, `16:9`, `1:1` và tạo `Seamless Loop` (khớp mượt giây cuối với giây đầu).
+* **Chế độ "AI 90% – Người chỉnh 10%" (Quick Override UI):**
+  * Hiển thị thanh timeline tối giản gồm sóng nhạc (`waveform`) + vạch nhịp (`beat_markers`).
+  * Cho phép bấm trực tiếp vào từng từ để đổi nhanh mức nhấn (`1 / 2 / 3`) hoặc đổi module hiệu ứng.
+  * Kéo thả mốc thời gian có tính năng hút nam châm vào nhịp trống (`Snap to Beat`).
+* **Đầu ra linh hoạt:** Hỗ trợ xuất trực tiếp video MP4 (60fps, 1080p/4K), chế độ **Live VJ Mode** (bấm phím kích hoạt hiệu ứng theo thời gian thực), và xuất file kịch bản `.ass` để render hàng loạt bằng FFmpeg.
+
+---
+
+# YÊU CẦU ĐẦU RA NGAY BÂY GIỜ
+Hãy bắt đầu bằng việc:
+1. Đề xuất **Tech Stack** tối ưu nhất (ưu tiên chạy mượt trên Windows/Web, dễ tích hợp Python + FFmpeg + HTML5 Canvas/WebGL).
+2. Thiết kế **cấu trúc thư mục dự án** và **JSON Schema hoàn chỉnh** cho `manifest.json` và `timeline_script.json`.
+3. Lập kế hoạch triển khai theo từng giai đoạn (MVP -> Nâng cao -> Tự động hóa hàng loạt) để có thể bắt tay vào code ngay giai đoạn 1.
