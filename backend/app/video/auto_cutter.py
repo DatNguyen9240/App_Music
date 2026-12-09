@@ -580,6 +580,31 @@ def _verify_cropped_segment_has_centered_face(seg_path: Path) -> bool:
             detector.close()
 
 
+def _color_grade_filter(color_grade: str) -> List[str]:
+    """Returns FFmpeg color-grading filter parts for unifying clip tones."""
+    cg = (color_grade or "none").strip().lower()
+    if cg == "dark_moody":
+        return [
+            "eq=contrast=1.12:brightness=-0.04:saturation=0.82",
+            "colorbalance=rs=-0.03:bs=0.05",
+            "vignette=PI/6",
+        ]
+    if cg == "warm_film":
+        return [
+            "eq=contrast=1.06:saturation=0.88",
+            "colorbalance=rs=0.04:gs=0.01:bs=-0.03",
+            "vignette=PI/7",
+        ]
+    if cg == "teal_orange":
+        return [
+            "eq=contrast=1.10:saturation=1.08",
+            "colorbalance=rs=0.05:gs=-0.01:bs=0.04:rm=-0.02:bm=0.03",
+        ]
+    if cg == "clean_crisp":
+        return ["eq=contrast=1.05:saturation=1.02"]
+    return []
+
+
 def build_random_montage(
     source_videos: List[Path],
     output_path: Path,
@@ -593,6 +618,10 @@ def build_random_montage(
     seed: Optional[int] = None,
     prefer_person: bool = True,
     keep_continuous: bool = False,
+    color_grade: str = "none",
+    beat_flash: bool = False,
+    bass_zoom: bool = False,
+    speed_ramp: bool = False,
 ) -> Path:
     """
     Cuts high-scoring subclips (auto-removing letterbox bars per-clip, avoiding
@@ -652,6 +681,7 @@ def build_random_montage(
                 f"max(0\\,min(iw-{width}\\,iw*{cx_norm:.3f}-{width // 2})):"
                 f"max(0\\,min(ih-{height}\\,ih*{cy_norm:.3f}-{int(height * 0.45)}))"
             ),
+            *_color_grade_filter(color_grade),
             f"fps={fps}",
             "setsar=1",
             "format=yuv420p",
@@ -723,19 +753,23 @@ def build_random_montage(
             idx for idx, (_, _, sc_list) in enumerate(analyzed_sources)
             if any(sc >= 4.0 for _, sc in sc_list)
         ] or list(range(len(analyzed_sources)))
+        exhausted_sources: set[int] = set()
         deck: List[int] = []
 
         for i, seg_dur in enumerate(seg_durations):
             seg_out = tmp_path / f"seg_{i:04d}.mp4"
             accepted = False
-            for attempt in range(10):
+            for attempt in range(max(12, len(verified_indices) * 3)):
                 if not deck:
-                    deck = verified_indices.copy()
+                    active_sources = [idx for idx in verified_indices if idx not in exhausted_sources]
+                    if not active_sources:
+                        exhausted_sources.clear()
+                        active_sources = verified_indices.copy()
+                    deck = active_sources
                     rng.shuffle(deck)
                     if len(deck) > 1 and deck[0] == last_src_idx:
                         deck[0], deck[-1] = deck[-1], deck[0]
                 src_idx = deck.pop(0)
-                last_src_idx = src_idx
                 src_video, src_dur, scored_ts = analyzed_sources[src_idx]
 
                 max_valid_start = max(0.0, src_dur - seg_dur - 0.1)
@@ -750,6 +784,11 @@ def build_random_montage(
                 ]
                 if not unused:
                     unused = [t for t in good_ts if all(abs(t - prev) >= 10.0 for prev in used_starts[src_idx])]
+                if not unused:
+                    exhausted_sources.add(src_idx)
+                    if len(exhausted_sources) < len(verified_indices):
+                        continue
+                last_src_idx = src_idx
                 pool = unused or good_ts
                 start_at = rng.choice(pool)
                 used_starts[src_idx].append(start_at)
@@ -757,6 +796,9 @@ def build_random_montage(
 
                 crop_f = _detect_letterbox_crop_at(src_video, start_at, seg_dur)
                 cx_norm, cy_norm = _detect_subject_center_at(src_video, start_at, seg_dur)
+
+                use_ramp = speed_ramp and (i % 2 == 1) and (start_at + seg_dur * 1.25 < src_dur)
+                read_dur = seg_dur * 1.20 if use_ramp else seg_dur
 
                 vf_parts: List[str] = []
                 if crop_f:
@@ -769,15 +811,27 @@ def build_random_montage(
                         f"max(0\\,min(ih-{height}\\,ih*{cy_norm:.3f}-{int(height * 0.45)}))"
                     ),
                 ])
+                if use_ramp:
+                    vf_parts.append("setpts='PTS*(0.78+0.44*min(1,T/0.55))'")
+                if bass_zoom:
+                    vf_parts.append(
+                        f"scale=trunc(iw*(1+0.06*max(0\\,1-t/0.16))/2)*2:"
+                        f"trunc(ih*(1+0.06*max(0\\,1-t/0.16))/2)*2:eval=frame,"
+                        f"crop={width}:{height}"
+                    )
+                if beat_flash and i > 0:
+                    vf_parts.append("eq=brightness='0.28*max(0\\,1-t/0.09)':eval=frame")
+                vf_parts.extend(_color_grade_filter(color_grade))
                 vf_parts.extend([f"fps={fps}", "setsar=1", "format=yuv420p"])
 
                 cmd = [
                     ffmpeg, "-y",
                     "-ss", f"{start_at:.3f}",
-                    "-t", f"{seg_dur:.3f}",
+                    "-t", f"{read_dur:.3f}",
                     "-i", str(src_video),
                     "-an",
                     "-vf", ",".join(vf_parts),
+                    "-t", f"{seg_dur:.3f}",
                     "-c:v", "libx264",
                     "-preset", "veryfast",
                     "-crf", "18",

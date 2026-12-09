@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Dict, Literal
 
 PresetId = Literal["hiphop", "ballad", "vlog", "scenery"]
+ColorGradeId = Literal["none", "dark_moody", "warm_film", "teal_orange", "clean_crisp"]
 
 
 @dataclass(frozen=True)
@@ -18,13 +19,17 @@ class VideoPreset:
     behind_font: str
     front_font: str
     behind_style: str
+    color_grade: ColorGradeId
+    beat_flash: bool
+    bass_zoom: bool
+    speed_ramp: bool
 
 
 VIDEO_PRESETS: Dict[PresetId, VideoPreset] = {
     "hiphop": VideoPreset(
         id="hiphop",
         label="Hip-Hop / Rap / Hype",
-        description="Cắt nhanh theo beat (0.7-1.35s), chữ khối Anton lớn + Hollow Poster sau người.",
+        description="Cắt nhanh theo beat (0.7-1.35s), Beat Flash, Bass Zoom, Speed Ramp, tông Dark Moody + Hollow/Wallpaper.",
         min_clip_sec=0.7,
         max_clip_sec=1.35,
         prefer_person=True,
@@ -33,12 +38,16 @@ VIDEO_PRESETS: Dict[PresetId, VideoPreset] = {
         feather_px=2,
         behind_font="Anton",
         front_font="Be Vietnam Pro",
-        behind_style="hollow_poster",
+        behind_style="kinetic_mix",
+        color_grade="dark_moody",
+        beat_flash=True,
+        bass_zoom=True,
+        speed_ramp=True,
     ),
     "ballad": VideoPreset(
         id="ballad",
         label="Ballad / Chill / Lofi",
-        description="Cắt chậm mượt (2.2-4.0s), font Be Vietnam Pro nghiêng mềm mại, trôi nhẹ tinh tế.",
+        description="Cắt chậm mượt (2.2-4.0s), tông Warm Film, chữ Be Vietnam Pro nghiêng mềm mại.",
         min_clip_sec=2.2,
         max_clip_sec=4.0,
         prefer_person=True,
@@ -48,11 +57,15 @@ VIDEO_PRESETS: Dict[PresetId, VideoPreset] = {
         behind_font="Be Vietnam Pro",
         front_font="Be Vietnam Pro",
         behind_style="soft_editorial",
+        color_grade="warm_film",
+        beat_flash=False,
+        bass_zoom=False,
+        speed_ramp=False,
     ),
     "vlog": VideoPreset(
         id="vlog",
         label="Vlog / Podcast / Review",
-        description="Giữ mạch video người nói liên tục, tách nền chèn từ khóa lớn sau lưng + phụ đề sạch.",
+        description="Giữ mạch video người nói liên tục, thẻ kính mờ (Frosted Pill) + từ khóa lớn sau lưng.",
         min_clip_sec=4.0,
         max_clip_sec=8.0,
         prefer_person=True,
@@ -62,11 +75,15 @@ VIDEO_PRESETS: Dict[PresetId, VideoPreset] = {
         behind_font="Anton",
         front_font="Be Vietnam Pro",
         behind_style="clean_keyword",
+        color_grade="clean_crisp",
+        beat_flash=False,
+        bass_zoom=False,
+        speed_ramp=False,
     ),
     "scenery": VideoPreset(
         id="scenery",
         label="Cinematic / Xe / Phong cảnh",
-        description="Cắt cảnh đẹp chuyển động mượt (1.4-2.6s), không cần người, chữ Space Grotesk hiện đại.",
+        description="Cắt cảnh đẹp (1.4-2.6s), tông Teal & Orange, Speed Ramp + Bass Zoom, chữ Space Grotesk.",
         min_clip_sec=1.4,
         max_clip_sec=2.6,
         prefer_person=False,
@@ -76,6 +93,10 @@ VIDEO_PRESETS: Dict[PresetId, VideoPreset] = {
         behind_font="Space Grotesk",
         front_font="Be Vietnam Pro",
         behind_style="cinematic_overlay",
+        color_grade="teal_orange",
+        beat_flash=False,
+        bass_zoom=True,
+        speed_ramp=True,
     ),
 }
 

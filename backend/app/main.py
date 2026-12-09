@@ -187,6 +187,10 @@ class DepthMontageRequest(BaseModel):
     max_clip_sec: Optional[float] = Field(default=None, gt=0.5)
     feather_px: Optional[int] = Field(default=None, ge=0, le=20)
     depth_mask: Optional[bool] = None
+    color_grade: Optional[str] = None
+    beat_flash: Optional[bool] = None
+    bass_zoom: Optional[bool] = None
+    speed_ramp: Optional[bool] = None
     output_name: str = "output_depth_montage_60fps.mp4"
 
 
@@ -202,6 +206,10 @@ def render_depth_montage(project_id: str, req: DepthMontageRequest) -> Dict[str,
     max_clip = req.max_clip_sec if req.max_clip_sec is not None else preset_cfg.max_clip_sec
     feather = req.feather_px if req.feather_px is not None else preset_cfg.feather_px
     use_depth = req.depth_mask if req.depth_mask is not None else preset_cfg.depth_mask
+    c_grade = req.color_grade if req.color_grade is not None else preset_cfg.color_grade
+    b_flash = req.beat_flash if req.beat_flash is not None else preset_cfg.beat_flash
+    b_zoom = req.bass_zoom if req.bass_zoom is not None else preset_cfg.bass_zoom
+    s_ramp = req.speed_ramp if req.speed_ramp is not None else preset_cfg.speed_ramp
 
     script = TimelineScript.model_validate_json(script_path.read_text(encoding="utf-8"))
     downloaded = download_source_videos(req.sources, proj_dir / "source_videos")
@@ -215,6 +223,10 @@ def render_depth_montage(project_id: str, req: DepthMontageRequest) -> Dict[str,
         max_clip_sec=max_clip,
         prefer_person=preset_cfg.prefer_person,
         keep_continuous=preset_cfg.keep_continuous,
+        color_grade=c_grade,
+        beat_flash=b_flash,
+        bass_zoom=b_zoom,
+        speed_ramp=s_ramp,
     )
 
     out_path = proj_dir / req.output_name

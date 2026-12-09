@@ -45,6 +45,10 @@ export const DepthMontagePanel: React.FC = () => {
   const [startSec, setStartSec] = useState<number>(49.7);
   const [durationSec, setDurationSec] = useState<number>(15);
   const [outputName, setOutputName] = useState<string>('output_studio_60fps.mp4');
+  const [colorGrade, setColorGrade] = useState<string>('dark_moody');
+  const [beatFlash, setBeatFlash] = useState<boolean>(true);
+  const [bassZoom, setBassZoom] = useState<boolean>(true);
+  const [speedRamp, setSpeedRamp] = useState<boolean>(true);
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [previewUrl, setPreviewUrl] = useState<string>('');
@@ -93,6 +97,10 @@ export const DepthMontagePanel: React.FC = () => {
           preset,
           start_sec: Number(startSec) || 0,
           duration_sec: Number(durationSec) || 15,
+          color_grade: colorGrade,
+          beat_flash: beatFlash,
+          bass_zoom: bassZoom,
+          speed_ramp: speedRamp,
           output_name: outputName.trim() || 'output_studio_60fps.mp4',
         }),
       });
@@ -218,6 +226,35 @@ export const DepthMontagePanel: React.FC = () => {
           <strong style={{ color: '#e4e4e7' }}>{selectedPreset.label}:</strong> {selectedPreset.description}
         </div>
       )}
+
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 12, color: '#d4d4d8' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          Tông màu:
+          <select
+            value={colorGrade}
+            onChange={(e) => setColorGrade(e.target.value)}
+            style={{ padding: '4px 8px', borderRadius: 6, background: '#09090b', color: '#fff', border: '1px solid #3f3f46' }}
+          >
+            <option value="dark_moody">Dark Moody</option>
+            <option value="warm_film">Warm Film</option>
+            <option value="teal_orange">Teal &amp; Orange</option>
+            <option value="clean_crisp">Clean Crisp</option>
+            <option value="none">Gốc (None)</option>
+          </select>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <input type="checkbox" checked={beatFlash} onChange={(e) => setBeatFlash(e.target.checked)} />
+          Beat Flash
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <input type="checkbox" checked={bassZoom} onChange={(e) => setBassZoom(e.target.checked)} />
+          Bass Zoom
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <input type="checkbox" checked={speedRamp} onChange={(e) => setSpeedRamp(e.target.checked)} />
+          Speed Ramp
+        </label>
+      </div>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: '#d4d4d8' }}>
         Nguồn video (mỗi dòng 1 link YouTube/TikTok, từ khóa ytsearch, hoặc đường dẫn thư mục/file)

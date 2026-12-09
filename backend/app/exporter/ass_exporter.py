@@ -177,6 +177,7 @@ def export_split_ass(
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: FrontCaption,Be Vietnam Pro,{front_size},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
         f"Style: FrontHighlight,Be Vietnam Pro,{front_size + 2},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
+        f"Style: FrontPill,Be Vietnam Pro,{front_size},&H00FFFFFF,&H80D4D4D8,&H99141418,&H99141418,-1,0,0,0,100,100,1,0,3,14,0,2,70,70,290,1",
         f"Style: FrontEditorial,Be Vietnam Pro,{front_size + 2},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
         "",
         "[Events]",
@@ -254,7 +255,8 @@ def export_split_ass(
                         f"\\fsp24\\t(0,300,0.45,\\fsp12)}}"
                     )
                     behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
-                elif is_drop_or_chorus and ln_idx % 2 == 0:
+                elif (ln_idx + sec_idx) % 3 == 0 and is_drop_or_chorus:
+                    # 1. Hollow Poster 3-row opposing slide
                     echo_gap = int(base_fs * 0.90)
                     top_echo = (
                         f"{{\\q2\\fs{base_fs}\\fad(80,140)\\3c&HFFFFFF&\\bord3.5\\alpha&H22&"
@@ -272,16 +274,32 @@ def export_split_ass(
                     behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHollow,{line.speaker},0,0,0,,{top_echo}{hero_text}")
                     behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHollow,{line.speaker},0,0,0,,{bot_echo}{hero_text}")
                     behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
+                elif (ln_idx + sec_idx) % 3 == 1:
+                    # 2. Kinetic Wallpaper: 4-row backdrop wall with 1 active spotlight row
+                    wall_fs = int(base_fs * 0.85)
+                    active_row = ln_idx % 4
+                    for r_idx, wy in enumerate((260, 440, 620, 800)):
+                        if r_idx == active_row:
+                            row_tag = (
+                                f"{{\\q2\\fs{wall_fs}\\fad(60,120)\\1c&HFFFFFF&\\pos(540,{wy})"
+                                f"\\fscx110\\fscy110\\t(0,160,0.4,\\fscx100\\fscy100)}}"
+                            )
+                            behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{row_tag}{hero_text}")
+                        else:
+                            dim_tag = (
+                                f"{{\\q2\\fs{wall_fs}\\fad(80,140)\\1c&HFFFFFF&\\alpha&HB8&\\pos(540,{wy})}}"
+                            )
+                            behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{dim_tag}{hero_text}")
                 else:
+                    # 3. Editorial Mask Reveal + Architectural Hollow Offset
                     bg_hollow = (
                         f"{{\\q2\\fs{base_fs}\\fad(90,150)\\3c&HFFFFFF&\\bord3.5\\alpha&H30&"
                         f"\\move(540,{cy},554,{cy + 16},0,220)}}"
                     )
                     core_tag = (
-                        f"{{\\q2\\fs{base_fs}\\fad(70,140)\\1c&HFFFFFF&\\pos(540,{cy})"
-                        f"\\fsp14\\fscx108\\fscy108"
-                        f"\\t(0,220,0.45,\\fsp6\\fscx100\\fscy100)"
-                        f"\\t(220,{dur_ms},\\fscx104\\fscy104)}}"
+                        f"{{\\q2\\fs{base_fs}\\fad(70,140)\\1c&HFFFFFF&"
+                        f"\\clip(80,{cy - base_fs},1000,{cy + base_fs})"
+                        f"\\move(380,{cy},540,{cy},0,200)}}"
                     )
                     behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHollow,{line.speaker},0,0,0,,{bg_hollow}{hero_text}")
                     behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
@@ -289,6 +307,8 @@ def export_split_ass(
             # --- 2. FRONT OF SUBJECT LAYER ---
             if preset_key == "ballad":
                 f_anim = f"{{\\clip(40,1420,1040,1740)\\move(540,1625,540,1590,0,260)\\fad(180,220)}}"
+            elif preset_key == "vlog":
+                f_anim = f"{{\\move(540,1620,540,1590,0,160)\\fad(70,110)}}"
             else:
                 f_anim = f"{{\\clip(40,1420,1040,1740)\\move(540,1645,540,1590,0,180)\\fad(80,120)}}"
 
@@ -298,7 +318,10 @@ def export_split_ass(
                 w_dur_cs = max(6, w_dur_ms // 10)
                 karaoke_parts.append(f"{{\\kf{w_dur_cs}}}{w.text}")
 
-            f_style = "FrontHighlight" if is_drop_or_chorus else "FrontCaption"
+            if preset_key == "vlog":
+                f_style = "FrontPill"
+            else:
+                f_style = "FrontHighlight" if is_drop_or_chorus else "FrontCaption"
             front_events.append(
                 f"Dialogue: 0,{start_str},{end_str},{f_style},{line.speaker},0,0,0,,{f_anim}{' '.join(karaoke_parts)}"
             )

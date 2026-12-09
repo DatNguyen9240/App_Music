@@ -28,6 +28,10 @@ def render_clip(
     min_clip_sec: float | None = None,
     max_clip_sec: float | None = None,
     feather_px: int | None = None,
+    color_grade: str | None = None,
+    beat_flash: bool | None = None,
+    bass_zoom: bool | None = None,
+    speed_ramp: bool | None = None,
 ) -> Path:
     proj_dir = settings.projects_dir / project_id
     script = TimelineScript.model_validate_json((proj_dir / "timeline_script.json").read_text(encoding="utf-8"))
@@ -37,6 +41,10 @@ def render_clip(
     eff_min_clip = min_clip_sec if min_clip_sec is not None else preset_cfg.min_clip_sec
     eff_max_clip = max_clip_sec if max_clip_sec is not None else preset_cfg.max_clip_sec
     eff_feather = feather_px if feather_px is not None else preset_cfg.feather_px
+    eff_grade = color_grade if color_grade is not None else preset_cfg.color_grade
+    eff_flash = beat_flash if beat_flash is not None else preset_cfg.beat_flash
+    eff_zoom = bass_zoom if bass_zoom is not None else preset_cfg.bass_zoom
+    eff_ramp = speed_ramp if speed_ramp is not None else preset_cfg.speed_ramp
 
     out_path = proj_dir / output_name
     ass_rel = f"projects/{project_id}/output.ass"
@@ -59,6 +67,10 @@ def render_clip(
             fps=fps,
             prefer_person=preset_cfg.prefer_person,
             keep_continuous=preset_cfg.keep_continuous,
+            color_grade=eff_grade,
+            beat_flash=eff_flash,
+            bass_zoom=eff_zoom,
+            speed_ramp=eff_ramp,
         )
 
     use_depth = (depth_mask or (script.global_style.background.module_id == "ai_depth_mask")) and preset_cfg.depth_mask
@@ -256,6 +268,10 @@ if __name__ == "__main__":
     parser.add_argument("--min-clip", type=float, default=None)
     parser.add_argument("--max-clip", type=float, default=None)
     parser.add_argument("--feather", type=int, default=None)
+    parser.add_argument("--color-grade", default=None, choices=["none", "dark_moody", "warm_film", "teal_orange", "clean_crisp"])
+    parser.add_argument("--no-flash", action="store_true")
+    parser.add_argument("--no-zoom", action="store_true")
+    parser.add_argument("--no-ramp", action="store_true")
     args = parser.parse_args()
     out = render_clip(
         args.project,
@@ -270,5 +286,9 @@ if __name__ == "__main__":
         min_clip_sec=args.min_clip,
         max_clip_sec=args.max_clip,
         feather_px=args.feather,
+        color_grade=args.color_grade,
+        beat_flash=False if args.no_flash else None,
+        bass_zoom=False if args.no_zoom else None,
+        speed_ramp=False if args.no_ramp else None,
     )
     print(f"Rendered kinetic clip: {out}")

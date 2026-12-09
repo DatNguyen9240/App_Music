@@ -174,6 +174,61 @@ class TestVideoDepthAndMontage(unittest.TestCase):
             self.assertTrue(scenery_out.exists())
             self.assertAlmostEqual(probe_duration(scenery_out), 2.0, delta=0.3)
 
+    def test_visual_fx_and_vlog_pill(self) -> None:
+        manifest = load_manifest(settings.registry_path)
+        analysis = _create_vietnamese_demo_analysis("test_fx")
+        script = direct_timeline(analysis, manifest)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            b_path, f_path = export_split_ass(
+                script,
+                tmp_dir / "behind_vlog.ass",
+                tmp_dir / "front_vlog.ass",
+                preset="vlog",
+            )
+            self.assertIn("Style: FrontPill", f_path.read_text(encoding="utf-8"))
+            self.assertIn("Dialogue:", b_path.read_text(encoding="utf-8"))
+
+            ffmpeg = _get_ffmpeg_exe()
+            src_clip = tmp_dir / "src_fx.mp4"
+            subprocess.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=duration=4:size=360x640:rate=30",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(src_clip),
+                ],
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+
+            fx_out = tmp_dir / "fx_montage.mp4"
+            build_random_montage(
+                source_videos=[src_clip],
+                output_path=fx_out,
+                target_duration=2.0,
+                min_clip_sec=0.8,
+                max_clip_sec=1.2,
+                width=540,
+                height=960,
+                fps=30,
+                prefer_person=False,
+                color_grade="dark_moody",
+                beat_flash=True,
+                bass_zoom=True,
+                speed_ramp=True,
+            )
+            self.assertTrue(fx_out.exists())
+            self.assertAlmostEqual(probe_duration(fx_out), 2.0, delta=0.3)
+
 
 if __name__ == "__main__":
     unittest.main()
