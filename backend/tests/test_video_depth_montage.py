@@ -10,9 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import settings
 from app.director.director_agent import direct_timeline, load_manifest
 from app.exporter.ass_exporter import export_split_ass
-from app.main import _create_vietnamese_demo_analysis
+from app.main import _create_vietnamese_demo_analysis, list_presets, list_projects
 from app.video.auto_cutter import _get_ffmpeg_exe, _plan_segment_durations, build_random_montage, probe_duration
 from app.video.depth_compositor import DepthMaskConfig, composite_4layer_depth_video
+from app.video.presets import get_preset
 
 
 class TestVideoDepthAndMontage(unittest.TestCase):
@@ -104,6 +105,74 @@ class TestVideoDepthAndMontage(unittest.TestCase):
             self.assertTrue(out_vid.exists())
             self.assertGreater(out_vid.stat().st_size, 10000)
             self.assertAlmostEqual(probe_duration(out_vid), 2.0, delta=0.3)
+
+    def test_presets_and_split_ass_variants(self) -> None:
+        manifest = load_manifest(settings.registry_path)
+        analysis = _create_vietnamese_demo_analysis("test_presets")
+        script = direct_timeline(analysis, manifest)
+        for preset_id in ("hiphop", "ballad", "vlog", "scenery"):
+            cfg = get_preset(preset_id)
+            self.assertEqual(cfg.id, preset_id)
+            with tempfile.TemporaryDirectory() as tmp:
+                b_path, f_path = export_split_ass(
+                    script,
+                    Path(tmp) / f"{preset_id}_behind.ass",
+                    Path(tmp) / f"{preset_id}_front.ass",
+                    preset=preset_id,
+                )
+                self.assertIn(cfg.behind_font, b_path.read_text(encoding="utf-8"))
+                self.assertTrue(f_path.exists())
+        with self.assertRaises(ValueError):
+            get_preset("unknown_genre")
+
+        presets_resp = list_presets()
+        self.assertEqual(len(presets_resp["presets"]), 4)
+        projects_resp = list_projects()
+        self.assertIn("projects", projects_resp)
+
+    def test_vlog_continuous_and_scenery_montage(self) -> None:
+        ffmpeg = _get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src_clip = tmp_dir / "src.mp4"
+            subprocess.run(
+                [
+                    ffmpeg, "-y",
+                    "-f", "lavfi", "-i", "testsrc=duration=4:size=640x360:rate=30",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    str(src_clip),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            vlog_out = tmp_dir / "vlog.mp4"
+            build_random_montage(
+                source_videos=[src_clip],
+                output_path=vlog_out,
+                target_duration=2.0,
+                width=540,
+                height=960,
+                fps=30,
+                keep_continuous=True,
+            )
+            self.assertTrue(vlog_out.exists())
+            self.assertAlmostEqual(probe_duration(vlog_out), 2.0, delta=0.3)
+
+            scenery_out = tmp_dir / "scenery.mp4"
+            build_random_montage(
+                source_videos=[src_clip],
+                output_path=scenery_out,
+                target_duration=2.0,
+                min_clip_sec=0.8,
+                max_clip_sec=1.2,
+                width=540,
+                height=960,
+                fps=30,
+                prefer_person=False,
+            )
+            self.assertTrue(scenery_out.exists())
+            self.assertAlmostEqual(probe_duration(scenery_out), 2.0, delta=0.3)
 
 
 if __name__ == "__main__":

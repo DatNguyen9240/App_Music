@@ -1,9 +1,11 @@
+from dataclasses import asdict
 import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -14,6 +16,7 @@ from app.schemas.analysis import AnalysisResult, AnalyzedLine, AnalyzedSection, 
 from app.schemas.timeline_script import TimelineScript
 from app.video.auto_cutter import build_random_montage, download_source_videos
 from app.video.depth_compositor import DepthMaskConfig, composite_4layer_depth_video
+from app.video.presets import VIDEO_PRESETS, PresetId, get_preset
 
 app = FastAPI(title="AI Kinetic Typography Studio API", version="1.0.0")
 
@@ -150,14 +153,40 @@ def export_ass(project_id: str) -> Dict[str, str]:
     return {"ass_path": str(ass_path)}
 
 
+@app.get("/presets")
+def list_presets() -> Dict[str, Any]:
+    return {"presets": [asdict(p) for p in VIDEO_PRESETS.values()]}
+
+
+@app.get("/projects")
+def list_projects() -> Dict[str, Any]:
+    items = []
+    if settings.projects_dir.exists():
+        for child in sorted(settings.projects_dir.iterdir()):
+            if child.is_dir() and (child / "timeline_script.json").exists():
+                videos = sorted(p.name for p in child.glob("*.mp4"))
+                items.append({"project_id": child.name, "videos": videos})
+    return {"projects": items}
+
+
+@app.get("/projects/{project_id}/video/{filename}")
+def get_project_video(project_id: str, filename: str) -> FileResponse:
+    safe_name = Path(filename).name
+    video_path = settings.projects_dir / project_id / safe_name
+    if not video_path.exists() or video_path.suffix.lower() != ".mp4":
+        raise HTTPException(status_code=404, detail="Video not found")
+    return FileResponse(path=str(video_path), media_type="video/mp4", filename=safe_name)
+
+
 class DepthMontageRequest(BaseModel):
     sources: list[str] = Field(..., min_length=1, description="Video URLs, ytsearch queries, or local paths")
+    preset: PresetId = "hiphop"
     duration_sec: float = Field(default=20.0, gt=0.5)
     start_sec: float = Field(default=0.0, ge=0.0)
-    min_clip_sec: float = Field(default=1.2, gt=0.3)
-    max_clip_sec: float = Field(default=2.8, gt=0.5)
-    feather_px: int = Field(default=4, ge=0, le=20)
-    depth_mask: bool = True
+    min_clip_sec: Optional[float] = Field(default=None, gt=0.3)
+    max_clip_sec: Optional[float] = Field(default=None, gt=0.5)
+    feather_px: Optional[int] = Field(default=None, ge=0, le=20)
+    depth_mask: Optional[bool] = None
     output_name: str = "output_depth_montage_60fps.mp4"
 
 
@@ -168,6 +197,12 @@ def render_depth_montage(project_id: str, req: DepthMontageRequest) -> Dict[str,
     if not script_path.exists():
         raise HTTPException(status_code=404, detail="timeline_script.json not found")
 
+    preset_cfg = get_preset(req.preset)
+    min_clip = req.min_clip_sec if req.min_clip_sec is not None else preset_cfg.min_clip_sec
+    max_clip = req.max_clip_sec if req.max_clip_sec is not None else preset_cfg.max_clip_sec
+    feather = req.feather_px if req.feather_px is not None else preset_cfg.feather_px
+    use_depth = req.depth_mask if req.depth_mask is not None else preset_cfg.depth_mask
+
     script = TimelineScript.model_validate_json(script_path.read_text(encoding="utf-8"))
     downloaded = download_source_videos(req.sources, proj_dir / "source_videos")
     beat_markers = script.audio_timeline.beat_markers if script.audio_timeline else None
@@ -176,20 +211,24 @@ def render_depth_montage(project_id: str, req: DepthMontageRequest) -> Dict[str,
         output_path=proj_dir / "montage_bg.mp4",
         target_duration=req.duration_sec,
         beat_markers=beat_markers,
-        min_clip_sec=req.min_clip_sec,
-        max_clip_sec=req.max_clip_sec,
+        min_clip_sec=min_clip,
+        max_clip_sec=max_clip,
+        prefer_person=preset_cfg.prefer_person,
+        keep_continuous=preset_cfg.keep_continuous,
     )
 
     out_path = proj_dir / req.output_name
     audio_path = proj_dir / "input.m4a"
     fonts_dir = settings.base_dir / "frontend" / "public" / "fonts"
 
-    if req.depth_mask:
-        behind_ass, front_ass = export_split_ass(
-            script,
-            proj_dir / "behind.ass",
-            proj_dir / "front.ass",
-        )
+    behind_ass, front_ass = export_split_ass(
+        script,
+        proj_dir / "behind.ass",
+        proj_dir / "front.ass",
+        preset=preset_cfg.id,
+    )
+
+    if use_depth:
         composite_4layer_depth_video(
             bg_video_path=montage_path,
             output_path=out_path,
@@ -197,10 +236,22 @@ def render_depth_montage(project_id: str, req: DepthMontageRequest) -> Dict[str,
             front_ass_path=front_ass,
             audio_path=audio_path if audio_path.exists() else None,
             fonts_dir=fonts_dir,
-            config=DepthMaskConfig(feather_px=req.feather_px),
+            config=DepthMaskConfig(feather_px=feather),
             start_sec=req.start_sec,
             duration_sec=req.duration_sec,
         )
-        return {"output_path": str(out_path), "montage_path": str(montage_path), "mode": "4layer_depth_mask"}
+        return {
+            "output_path": str(out_path),
+            "video_url": f"/api/projects/{project_id}/video/{req.output_name}",
+            "montage_path": str(montage_path),
+            "preset": preset_cfg.id,
+            "mode": "4layer_depth_mask",
+        }
 
-    return {"output_path": str(montage_path), "montage_path": str(montage_path), "mode": "montage_only"}
+    return {
+        "output_path": str(montage_path),
+        "video_url": f"/api/projects/{project_id}/video/{montage_path.name}",
+        "montage_path": str(montage_path),
+        "preset": preset_cfg.id,
+        "mode": "montage_only",
+    }

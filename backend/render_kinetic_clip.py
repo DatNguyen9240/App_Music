@@ -11,6 +11,7 @@ from app.exporter.ass_exporter import export_split_ass
 from app.schemas.timeline_script import TimelineScript
 from app.video.auto_cutter import build_random_montage, download_source_videos
 from app.video.depth_compositor import DepthMaskConfig, composite_4layer_depth_video
+from app.video.presets import get_preset
 
 
 def render_clip(
@@ -23,13 +24,19 @@ def render_clip(
     bg_video: str | None = None,
     sources: list[str] | None = None,
     depth_mask: bool = False,
-    min_clip_sec: float = 1.2,
-    max_clip_sec: float = 2.8,
-    feather_px: int = 4,
+    preset: str = "hiphop",
+    min_clip_sec: float | None = None,
+    max_clip_sec: float | None = None,
+    feather_px: int | None = None,
 ) -> Path:
     proj_dir = settings.projects_dir / project_id
     script = TimelineScript.model_validate_json((proj_dir / "timeline_script.json").read_text(encoding="utf-8"))
     bpm = script.meta.bpm or 140.0
+    preset_cfg = get_preset(preset)
+
+    eff_min_clip = min_clip_sec if min_clip_sec is not None else preset_cfg.min_clip_sec
+    eff_max_clip = max_clip_sec if max_clip_sec is not None else preset_cfg.max_clip_sec
+    eff_feather = feather_px if feather_px is not None else preset_cfg.feather_px
 
     out_path = proj_dir / output_name
     ass_rel = f"projects/{project_id}/output.ass"
@@ -47,18 +54,21 @@ def render_clip(
             output_path=proj_dir / "montage_bg.mp4",
             target_duration=duration_sec,
             beat_markers=beat_markers,
-            min_clip_sec=min_clip_sec,
-            max_clip_sec=max_clip_sec,
+            min_clip_sec=eff_min_clip,
+            max_clip_sec=eff_max_clip,
             fps=fps,
+            prefer_person=preset_cfg.prefer_person,
+            keep_continuous=preset_cfg.keep_continuous,
         )
 
-    use_depth = depth_mask or (script.global_style.background.module_id == "ai_depth_mask")
+    use_depth = (depth_mask or (script.global_style.background.module_id == "ai_depth_mask")) and preset_cfg.depth_mask
     if resolved_bg_video and resolved_bg_video.exists():
         if use_depth:
             behind_ass, front_ass = export_split_ass(
                 script,
                 proj_dir / "behind.ass",
                 proj_dir / "front.ass",
+                preset=preset_cfg.id,
             )
             return composite_4layer_depth_video(
                 bg_video_path=resolved_bg_video,
@@ -67,12 +77,21 @@ def render_clip(
                 front_ass_path=front_ass,
                 audio_path=audio_path if audio_path.exists() else None,
                 fonts_dir=fonts_dir,
-                config=DepthMaskConfig(feather_px=feather_px),
+                config=DepthMaskConfig(feather_px=eff_feather),
                 start_sec=start_sec,
                 duration_sec=duration_sec,
             )
 
-        # Standard video background with ASS overlay
+        # Non-depth video background (e.g. scenery preset) with styled ASS overlay
+        behind_ass, front_ass = export_split_ass(
+            script,
+            proj_dir / "behind.ass",
+            proj_dir / "front.ass",
+            preset=preset_cfg.id,
+        )
+        fonts_esc = str(fonts_dir.resolve()).replace("\\", "/").replace(":", "\\:")
+        b_esc = str(behind_ass.resolve()).replace("\\", "/").replace(":", "\\:")
+        f_esc = str(front_ass.resolve()).replace("\\", "/").replace(":", "\\:")
         vf_parts = [
             "scale=1080:1920:force_original_aspect_ratio=increase",
             "crop=1080:1920",
@@ -80,20 +99,26 @@ def render_clip(
         ]
         if start_sec > 0:
             vf_parts.append(f"setpts=PTS+{start_sec}/TB")
-        vf_parts.append(f"ass={ass_rel}:fontsdir={fonts_rel}")
+        vf_parts.append(f"ass='{b_esc}':fontsdir='{fonts_esc}'")
+        vf_parts.append(f"ass='{f_esc}':fontsdir='{fonts_esc}'")
         if start_sec > 0:
             vf_parts.append("setpts=PTS-STARTPTS")
         cmd = [
             ffmpeg_exe, "-y",
             "-i", str(resolved_bg_video),
-            "-ss", str(start_sec),
-            "-i", str(audio_path),
+        ]
+        if audio_path.exists():
+            cmd.extend(["-ss", str(start_sec), "-i", str(audio_path)])
+        cmd.extend([
             "-t", str(duration_sec),
             "-vf", ",".join(vf_parts),
             "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-shortest",
-            str(out_path),
-        ]
+        ])
+        if audio_path.exists():
+            cmd.extend(["-c:a", "aac", "-b:a", "192k", "-shortest"])
+        else:
+            cmd.append("-an")
+        cmd.append(str(out_path))
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             raise RuntimeError(f"FFmpeg failed ({res.returncode}): {res.stderr[-800:]}")
@@ -227,9 +252,10 @@ if __name__ == "__main__":
     parser.add_argument("--bg-video", default=None, help="Path to a background video file")
     parser.add_argument("--sources", nargs="*", default=None, help="URLs, ytsearch queries, or local video paths for random montage")
     parser.add_argument("--depth-mask", action="store_true", help="Enable 4-layer text-behind-person + front-text compositing")
-    parser.add_argument("--min-clip", type=float, default=1.2)
-    parser.add_argument("--max-clip", type=float, default=2.8)
-    parser.add_argument("--feather", type=int, default=4)
+    parser.add_argument("--preset", default="hiphop", choices=["hiphop", "ballad", "vlog", "scenery"], help="Genre preset")
+    parser.add_argument("--min-clip", type=float, default=None)
+    parser.add_argument("--max-clip", type=float, default=None)
+    parser.add_argument("--feather", type=int, default=None)
     args = parser.parse_args()
     out = render_clip(
         args.project,
@@ -240,6 +266,7 @@ if __name__ == "__main__":
         bg_video=args.bg_video,
         sources=args.sources,
         depth_mask=args.depth_mask,
+        preset=args.preset,
         min_clip_sec=args.min_clip,
         max_clip_sec=args.max_clip,
         feather_px=args.feather,

@@ -592,6 +592,7 @@ def build_random_montage(
     fps: int = 60,
     seed: Optional[int] = None,
     prefer_person: bool = True,
+    keep_continuous: bool = False,
 ) -> Path:
     """
     Cuts high-scoring subclips (auto-removing letterbox bars per-clip, avoiding
@@ -630,6 +631,48 @@ def build_random_montage(
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Continuous mode (e.g. vlog/podcast): preserve natural speaker continuity without random chopping
+    if keep_continuous:
+        src_video, src_dur = max(
+            ((v, probe_duration(v)) for v in source_videos),
+            key=lambda item: item[1],
+        )
+        seg_dur = min(target_duration, max(0.5, src_dur))
+        start_at = 0.0
+        crop_f = _detect_letterbox_crop_at(src_video, start_at, seg_dur)
+        cx_norm, cy_norm = _detect_subject_center_at(src_video, start_at, seg_dur)
+        vf_parts: List[str] = []
+        if crop_f:
+            vf_parts.append(crop_f)
+        vf_parts.extend([
+            f"scale={width}:{height}:force_original_aspect_ratio=increase",
+            (
+                f"crop={width}:{height}:"
+                f"max(0\\,min(iw-{width}\\,iw*{cx_norm:.3f}-{width // 2})):"
+                f"max(0\\,min(ih-{height}\\,ih*{cy_norm:.3f}-{int(height * 0.45)}))"
+            ),
+            f"fps={fps}",
+            "setsar=1",
+            "format=yuv420p",
+        ])
+        cmd = [
+            ffmpeg, "-y",
+            "-ss", f"{start_at:.3f}",
+            "-t", f"{seg_dur:.3f}",
+            "-i", str(src_video),
+            "-an",
+            "-vf", ",".join(vf_parts),
+            "-c:v", "libx264",
+            "-preset", "fast",
+            "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            str(output_path),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"FFmpeg continuous vlog prep failed: {res.stderr[-500:]}")
+        return output_path
 
     with tempfile.TemporaryDirectory(prefix="montage_") as tmp_dir:
         tmp_path = Path(tmp_dir)

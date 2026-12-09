@@ -116,23 +116,38 @@ def export_split_ass(
     behind_ass_path: Path,
     front_ass_path: Path,
     behind_mode: str = "auto",
+    preset: str = "hiphop",
 ) -> tuple[Path, Path]:
     """
     Exports TimelineScript into two synchronized ASS subtitle files for 4-layer
-    modern kinetic depth compositing:
-      1. behind_ass_path: Cycles modern CapCut/AE-style effects BEHIND the person:
-         - RGB Chromatic Glitch Slam (3-layer Cyan/Pink/White split)
-         - Hollow Echo Stack (Solid hero + hollow outline ghost echoes)
-         - 3D Perspective Flip & Slant (\\frx/\\fry/\\fax)
-         - Blur Focus-Pull + Expanding Tracking (\\blur + \\fsp)
-      2. front_ass_path: Playful modern foreground captions IN FRONT of the person:
-         - Baseline Clip-Mask Wipe (\\clip + \\move)
-         - Mixed Bold/Italic Serif emphasis + Neon Box Highlight
-         - Tilted bounce & per-word dynamic scale/color contrast
+    depth compositing, tailored to the chosen genre preset:
+      - hiphop: Towering Anton + Hollow Poster 3-row / offset behind subject
+      - ballad: Soft Be Vietnam Pro / Playfair Display, gentle drift & fade
+      - vlog: Clean bold keyword behind speaker + crisp bottom captions
+      - scenery: Wide-tracked Space Grotesk cinematic overlay
     """
+    preset_key = preset.strip().lower()
+    if preset_key == "ballad":
+        behind_font = "Be Vietnam Pro"
+        behind_italic = "-1"
+        front_size = 58
+    elif preset_key == "scenery":
+        behind_font = "Space Grotesk"
+        behind_italic = "0"
+        front_size = 58
+    elif preset_key == "vlog":
+        behind_font = "Anton"
+        behind_italic = "0"
+        front_size = 60
+    else:
+        preset_key = "hiphop"
+        behind_font = "Anton"
+        behind_italic = "0"
+        front_size = 64
+
     behind_header = "\n".join([
         "[Script Info]",
-        f"Title: {script.meta.title} (Behind Subject - Modern Kinetic)",
+        f"Title: {script.meta.title} (Behind Subject - {preset_key})",
         "ScriptType: v4.00+",
         "PlayResX: 1080",
         "PlayResY: 1920",
@@ -141,9 +156,9 @@ def export_split_ass(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: BehindHero,Anton,220,&H00FFFFFF,&H00FFFFFF,&H70000000,&H90000000,0,0,0,0,100,100,6,0,1,2.0,8,5,50,50,120,1",
-        "Style: BehindAccent,Anton,220,&H00FFFFFF,&H00FFFFFF,&H70000000,&H90000000,0,0,0,0,100,100,6,0,1,2.0,8,5,50,50,120,1",
-        "Style: BehindHollow,Anton,220,&HFF000000,&H00FFFFFF,&H00FFFFFF,&H00000000,0,0,0,0,100,100,6,0,1,3.5,0,5,50,50,120,1",
+        f"Style: BehindHero,{behind_font},220,&H00FFFFFF,&H00FFFFFF,&H70000000,&H90000000,-1,{behind_italic},0,0,100,100,6,0,1,2.0,8,5,50,50,120,1",
+        f"Style: BehindAccent,{behind_font},220,&H0066D1FF,&H00FFFFFF,&H70000000,&H90000000,-1,{behind_italic},0,0,100,100,6,0,1,2.0,8,5,50,50,120,1",
+        f"Style: BehindHollow,{behind_font},220,&HFF000000,&H00FFFFFF,&H00FFFFFF,&H00000000,-1,{behind_italic},0,0,100,100,6,0,1,3.5,0,5,50,50,120,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -151,7 +166,7 @@ def export_split_ass(
 
     front_header = "\n".join([
         "[Script Info]",
-        f"Title: {script.meta.title} (Front Subject - Modern Kinetic)",
+        f"Title: {script.meta.title} (Front Subject - {preset_key})",
         "ScriptType: v4.00+",
         "PlayResX: 1080",
         "PlayResY: 1920",
@@ -160,9 +175,9 @@ def export_split_ass(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: FrontCaption,Be Vietnam Pro,64,&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
-        "Style: FrontHighlight,Be Vietnam Pro,66,&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
-        "Style: FrontEditorial,Be Vietnam Pro,66,&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
+        f"Style: FrontCaption,Be Vietnam Pro,{front_size},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
+        f"Style: FrontHighlight,Be Vietnam Pro,{front_size + 2},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
+        f"Style: FrontEditorial,Be Vietnam Pro,{front_size + 2},&H00FFFFFF,&H80D4D4D8,&H90000000,&HB0000000,-1,0,0,0,100,100,1,0,1,2.5,4,2,70,70,290,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -180,7 +195,6 @@ def export_split_ass(
             end_str = _fmt_ass_time(line.end)
             dur_ms = max(250, int(round((line.end - line.start) * 1000)))
 
-            # --- 1. BEHIND SUBJECT LAYER (Cohesive, steady Hip-Hop poster typography) ---
             key_words = [w for w in line.words if w.emphasis >= 2]
             peak_words = [w for w in line.words if w.emphasis == 3]
 
@@ -188,34 +202,59 @@ def export_split_ass(
             if behind_mode == "all":
                 show_behind = True
             elif behind_mode == "auto":
-                if is_drop_or_chorus and (len(key_words) > 0 or ln_idx % 2 == 0):
+                if preset_key == "vlog":
+                    # Vlog: fire clean keyword behind speaker only on peak lines
+                    show_behind = len(peak_words) > 0 or (ln_idx % 3 == 0 and len(key_words) > 0)
+                elif is_drop_or_chorus and (len(key_words) > 0 or ln_idx % 2 == 0):
                     show_behind = True
                 elif len(peak_words) > 0:
                     show_behind = True
 
             if show_behind:
-                # Pick meaningful ending/peak words rather than awkwardly cutting off the first 2 words
                 if peak_words:
-                    hero_text = " ".join(w.text for w in peak_words[-2:]).upper()
+                    hero_text = " ".join(w.text for w in peak_words[-2:])
                 elif len(line.words) <= 3:
-                    hero_text = line.text.upper()
+                    hero_text = line.text
                 else:
-                    hero_text = " ".join(w.text for w in line.words[-2:]).upper()
+                    hero_text = " ".join(w.text for w in line.words[-2:])
+
+                if preset_key != "ballad":
+                    hero_text = hero_text.upper()
 
                 char_len = len(hero_text)
                 if char_len <= 6:
-                    base_fs = 290
+                    base_fs = 290 if preset_key == "hiphop" else 210
                 elif char_len <= 10:
-                    base_fs = 232
+                    base_fs = 232 if preset_key == "hiphop" else 172
                 elif char_len <= 14:
-                    base_fs = 182
+                    base_fs = 182 if preset_key == "hiphop" else 138
                 else:
-                    base_fs = 152
+                    base_fs = 152 if preset_key == "hiphop" else 112
 
                 cy = 460
-                # Distinct, striking hollow + solid poster typography
-                if is_drop_or_chorus and ln_idx % 2 == 0:
-                    # 3-row kinetic poster wall: Hollow slides from Left + Solid Center + Hollow slides from Right
+                if preset_key == "ballad":
+                    # Soft, romantic drift with gentle fade
+                    core_tag = (
+                        f"{{\\q2\\fs{base_fs}\\fad(220,260)\\1c&HFFFFFF&\\alpha&H18&"
+                        f"\\move(540,{cy + 24},540,{cy - 8},0,{dur_ms})}}"
+                    )
+                    behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
+                elif preset_key == "vlog":
+                    # Clean warm-gold/white keyword callout behind speaker
+                    style_name = "BehindAccent" if ln_idx % 2 == 0 else "BehindHero"
+                    core_tag = (
+                        f"{{\\q2\\fs{base_fs}\\fad(80,140)\\pos(540,{cy})"
+                        f"\\fscx112\\fscy112\\t(0,160,0.35,\\fscx100\\fscy100)}}"
+                    )
+                    behind_events.append(f"Dialogue: 1,{start_str},{end_str},{style_name},{line.speaker},0,0,0,,{core_tag}{hero_text}")
+                elif preset_key == "scenery":
+                    # Wide-tracked cinematic title overlay
+                    core_tag = (
+                        f"{{\\q2\\fs{base_fs}\\fad(160,200)\\1c&HFFFFFF&\\pos(540,760)"
+                        f"\\fsp24\\t(0,300,0.45,\\fsp12)}}"
+                    )
+                    behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
+                elif is_drop_or_chorus and ln_idx % 2 == 0:
                     echo_gap = int(base_fs * 0.90)
                     top_echo = (
                         f"{{\\q2\\fs{base_fs}\\fad(80,140)\\3c&HFFFFFF&\\bord3.5\\alpha&H22&"
@@ -234,7 +273,6 @@ def export_split_ass(
                     behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHollow,{line.speaker},0,0,0,,{bot_echo}{hero_text}")
                     behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
                 else:
-                    # Crisp architectural hollow offset shadow (zero letter collision)
                     bg_hollow = (
                         f"{{\\q2\\fs{base_fs}\\fad(90,150)\\3c&HFFFFFF&\\bord3.5\\alpha&H30&"
                         f"\\move(540,{cy},554,{cy + 16},0,220)}}"
@@ -248,12 +286,12 @@ def export_split_ass(
                     behind_events.append(f"Dialogue: 0,{start_str},{end_str},BehindHollow,{line.speaker},0,0,0,,{bg_hollow}{hero_text}")
                     behind_events.append(f"Dialogue: 1,{start_str},{end_str},BehindHero,{line.speaker},0,0,0,,{core_tag}{hero_text}")
 
-            # --- 2. FRONT OF SUBJECT LAYER (Smooth phrase sweep, NO per-word jumping) ---
-            f_anim = (
-                f"{{\\clip(40,1420,1040,1740)\\move(540,1645,540,1590,0,180)\\fad(80,120)}}"
-            )
+            # --- 2. FRONT OF SUBJECT LAYER ---
+            if preset_key == "ballad":
+                f_anim = f"{{\\clip(40,1420,1040,1740)\\move(540,1625,540,1590,0,260)\\fad(180,220)}}"
+            else:
+                f_anim = f"{{\\clip(40,1420,1040,1740)\\move(540,1645,540,1590,0,180)\\fad(80,120)}}"
 
-            # Smooth continuous karaoke fill (\kf) in unified White/Silver (no rainbow word jumping)
             karaoke_parts: List[str] = []
             for w in line.words:
                 w_dur_ms = max(60, int(round((w.end - w.start) * 1000)))

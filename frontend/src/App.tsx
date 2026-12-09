@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { DepthMontagePanel } from './components/DepthMontagePanel';
 import { TimelineEditor } from './components/TimelineEditor';
 import { ViewportCanvas } from './components/ViewportCanvas';
 import { useStudioStore } from './store/useStudioStore';
@@ -176,6 +177,7 @@ export function App() {
 
       <ViewportCanvas />
       <TimelineEditor />
+      <DepthMontagePanel />
     </div>
   );
 }
