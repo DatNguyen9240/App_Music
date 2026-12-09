@@ -1,0 +1,110 @@
+import random
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.config import settings
+from app.director.director_agent import direct_timeline, load_manifest
+from app.exporter.ass_exporter import export_split_ass
+from app.main import _create_vietnamese_demo_analysis
+from app.video.auto_cutter import _get_ffmpeg_exe, _plan_segment_durations, build_random_montage, probe_duration
+from app.video.depth_compositor import DepthMaskConfig, composite_4layer_depth_video
+
+
+class TestVideoDepthAndMontage(unittest.TestCase):
+    def test_export_split_ass(self) -> None:
+        manifest = load_manifest(settings.registry_path)
+        analysis = _create_vietnamese_demo_analysis("test_split")
+        script = direct_timeline(analysis, manifest)
+        with tempfile.TemporaryDirectory() as tmp:
+            b_path, f_path = export_split_ass(
+                script,
+                Path(tmp) / "behind.ass",
+                Path(tmp) / "front.ass",
+            )
+            b_text = b_path.read_text(encoding="utf-8")
+            f_text = f_path.read_text(encoding="utf-8")
+            self.assertIn("Style: BehindHero", b_text)
+            self.assertIn("Style: FrontCaption", f_text)
+            self.assertIn("Dialogue:", b_text)
+            self.assertIn("Dialogue:", f_text)
+
+    def test_plan_segment_durations_beat_synced(self) -> None:
+        beats = [i * 0.5 for i in range(40)]
+        rng = random.Random(42)
+        durs = _plan_segment_durations(10.0, beats, min_clip_sec=1.0, max_clip_sec=2.5, rng=rng)
+        self.assertGreaterEqual(len(durs), 4)
+        self.assertAlmostEqual(sum(durs), 10.0, places=2)
+
+    def test_build_random_montage_synthetic(self) -> None:
+        ffmpeg = _get_ffmpeg_exe()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src_clip = tmp_dir / "src.mp4"
+            subprocess.run(
+                [
+                    ffmpeg, "-y",
+                    "-f", "lavfi", "-i", "testsrc=duration=4:size=640x360:rate=30",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    str(src_clip),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            out_montage = tmp_dir / "montage.mp4"
+            build_random_montage(
+                source_videos=[src_clip],
+                output_path=out_montage,
+                target_duration=3.0,
+                min_clip_sec=0.8,
+                max_clip_sec=1.5,
+                width=540,
+                height=960,
+                fps=30,
+                seed=123,
+            )
+            self.assertTrue(out_montage.exists())
+            self.assertAlmostEqual(probe_duration(out_montage), 3.0, delta=0.3)
+
+    def test_composite_4layer_depth_video_synthetic(self) -> None:
+        ffmpeg = _get_ffmpeg_exe()
+        manifest = load_manifest(settings.registry_path)
+        analysis = _create_vietnamese_demo_analysis("test_depth")
+        script = direct_timeline(analysis, manifest)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            bg_vid = tmp_dir / "bg.mp4"
+            subprocess.run(
+                [
+                    ffmpeg, "-y",
+                    "-f", "lavfi", "-i", "testsrc=duration=2:size=540x960:rate=30",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    str(bg_vid),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            b_ass, f_ass = export_split_ass(script, tmp_dir / "behind.ass", tmp_dir / "front.ass")
+            out_vid = tmp_dir / "out_depth.mp4"
+            composite_4layer_depth_video(
+                bg_video_path=bg_vid,
+                output_path=out_vid,
+                behind_ass_path=b_ass,
+                front_ass_path=f_ass,
+                fonts_dir=settings.base_dir / "frontend" / "public" / "fonts",
+                config=DepthMaskConfig(feather_px=4),
+                duration_sec=2.0,
+            )
+            self.assertTrue(out_vid.exists())
+            self.assertGreater(out_vid.stat().st_size, 10000)
+            self.assertAlmostEqual(probe_duration(out_vid), 2.0, delta=0.3)
+
+
+if __name__ == "__main__":
+    unittest.main()

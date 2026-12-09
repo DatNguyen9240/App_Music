@@ -7,7 +7,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app.config import settings
+from app.exporter.ass_exporter import export_split_ass
 from app.schemas.timeline_script import TimelineScript
+from app.video.auto_cutter import build_random_montage, download_source_videos
+from app.video.depth_compositor import DepthMaskConfig, composite_4layer_depth_video
 
 
 def render_clip(
@@ -17,6 +20,12 @@ def render_clip(
     output_name: str,
     fps: int = 60,
     bg_image: str | None = None,
+    bg_video: str | None = None,
+    sources: list[str] | None = None,
+    depth_mask: bool = False,
+    min_clip_sec: float = 1.2,
+    max_clip_sec: float = 2.8,
+    feather_px: int = 4,
 ) -> Path:
     proj_dir = settings.projects_dir / project_id
     script = TimelineScript.model_validate_json((proj_dir / "timeline_script.json").read_text(encoding="utf-8"))
@@ -25,8 +34,70 @@ def render_clip(
     out_path = proj_dir / output_name
     ass_rel = f"projects/{project_id}/output.ass"
     fonts_rel = "frontend/public/fonts"
+    fonts_dir = settings.base_dir / fonts_rel
     audio_path = proj_dir / "input.m4a"
     ffmpeg_exe = shutil.which("ffmpeg") or "ffmpeg"
+
+    resolved_bg_video: Path | None = Path(bg_video) if bg_video else None
+    if sources:
+        downloaded = download_source_videos(sources, proj_dir / "source_videos")
+        beat_markers = script.audio_timeline.beat_markers if script.audio_timeline else None
+        resolved_bg_video = build_random_montage(
+            source_videos=downloaded,
+            output_path=proj_dir / "montage_bg.mp4",
+            target_duration=duration_sec,
+            beat_markers=beat_markers,
+            min_clip_sec=min_clip_sec,
+            max_clip_sec=max_clip_sec,
+            fps=fps,
+        )
+
+    use_depth = depth_mask or (script.global_style.background.module_id == "ai_depth_mask")
+    if resolved_bg_video and resolved_bg_video.exists():
+        if use_depth:
+            behind_ass, front_ass = export_split_ass(
+                script,
+                proj_dir / "behind.ass",
+                proj_dir / "front.ass",
+            )
+            return composite_4layer_depth_video(
+                bg_video_path=resolved_bg_video,
+                output_path=out_path,
+                behind_ass_path=behind_ass,
+                front_ass_path=front_ass,
+                audio_path=audio_path if audio_path.exists() else None,
+                fonts_dir=fonts_dir,
+                config=DepthMaskConfig(feather_px=feather_px),
+                start_sec=start_sec,
+                duration_sec=duration_sec,
+            )
+
+        # Standard video background with ASS overlay
+        vf_parts = [
+            "scale=1080:1920:force_original_aspect_ratio=increase",
+            "crop=1080:1920",
+            f"fps={fps}",
+        ]
+        if start_sec > 0:
+            vf_parts.append(f"setpts=PTS+{start_sec}/TB")
+        vf_parts.append(f"ass={ass_rel}:fontsdir={fonts_rel}")
+        if start_sec > 0:
+            vf_parts.append("setpts=PTS-STARTPTS")
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-i", str(resolved_bg_video),
+            "-ss", str(start_sec),
+            "-i", str(audio_path),
+            "-t", str(duration_sec),
+            "-vf", ",".join(vf_parts),
+            "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-shortest",
+            str(out_path),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"FFmpeg failed ({res.returncode}): {res.stderr[-800:]}")
+        return out_path
 
     if bg_image:
         # Beat-synced subtle zoom + vignette over custom 9:16 background image
@@ -153,6 +224,24 @@ if __name__ == "__main__":
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--output", default="output_hook_60fps.mp4")
     parser.add_argument("--bg", default=None)
+    parser.add_argument("--bg-video", default=None, help="Path to a background video file")
+    parser.add_argument("--sources", nargs="*", default=None, help="URLs, ytsearch queries, or local video paths for random montage")
+    parser.add_argument("--depth-mask", action="store_true", help="Enable 4-layer text-behind-person + front-text compositing")
+    parser.add_argument("--min-clip", type=float, default=1.2)
+    parser.add_argument("--max-clip", type=float, default=2.8)
+    parser.add_argument("--feather", type=int, default=4)
     args = parser.parse_args()
-    out = render_clip(args.project, args.start, args.duration, args.output, bg_image=args.bg)
+    out = render_clip(
+        args.project,
+        args.start,
+        args.duration,
+        args.output,
+        bg_image=args.bg,
+        bg_video=args.bg_video,
+        sources=args.sources,
+        depth_mask=args.depth_mask,
+        min_clip_sec=args.min_clip,
+        max_clip_sec=args.max_clip,
+        feather_px=args.feather,
+    )
     print(f"Rendered kinetic clip: {out}")
